@@ -28,7 +28,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - name: Known vulnerabilities (shipped dependencies: any; build tools: high or critical)
+      - name: Known vulnerabilities (any in shipped dependencies, high or critical in build tools)
         run: |
           npm audit --omit=dev --audit-level=low
           npm audit --audit-level=high
