@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.5 (2026-12-05)
+
+### Security
+
+* **auth:** HTTP sign-in requests are answered only for a proxy or an `https` server. Before, any page could embed a frame from its own plain-`http` server and receive the password from `auth.basic.passwordCommand` without a prompt (same class of issue as teams-for-linux #3242)
+* **auth:** new `auth.basic.hosts` limits which servers may receive the sign-in
+* **packages:** RPMs are signed (RPM 6, the default from Fedora 45, refuses unsigned packages). Import the key once: `sudo rpm --import https://bhavesh-panchal.github.io/outlook-for-linux/rpm-signing-key.asc` (fingerprint `8D9E 6A03 9ACB 8D41 7204 B65F 4288 3F8E D626 13E2`)
+* **packages:** every release file has GitHub build provenance: `gh attestation verify <file> --repo Bhavesh-Panchal/outlook-for-linux`
+* **electron:** update to Electron 44.12.1 (Chromium, V8, ANGLE, Skia and other security backports)
+* **ipc:** an error in a message handler is logged and contained instead of reaching the main process
+* **logging:** link, launch and permission log lines name only the scheme, never the site
+* **deps:** no known vulnerabilities at high or critical level anywhere, including build tools (`cross-spawn` 7.1.2, `tar` 8)
+
+### Features
+
+* **auth:** `auth.allowLoopbackFor` lets listed sign-in origins reach apps on this computer, for Okta FastPass / Okta Verify
+* **hosts:** recognise Microsoft Defender for Cloud Apps addresses in government clouds (`.mcas-gov.us`, `.mcas-gov.ms`)
+
+### Bug Fixes
+
+* **connection:** when a broken service worker makes every load fail (`ERR_FAILED`), clear service workers once and reload; you stay signed in
+
+### CI/CD
+
+* **ci:** GitHub Actions pinned by commit SHA; checkouts keep no credentials; the signing key is only available to a signing job that runs no project code
+
 ## 0.3.4 (2026-11-17)
 
 ### Bug Fixes
