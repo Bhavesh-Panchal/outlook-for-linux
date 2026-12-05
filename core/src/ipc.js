@@ -18,16 +18,36 @@ function createIpc({ classify, coreRoot, logger }) {
     return false;
   };
 
+  // A listener that throws must not reach the process-wide handlers (which would
+  // crash the main process). Log only the error name and code, never its message,
+  // which can carry page-supplied data (teams-for-linux #3241).
+  const failed = (channel, error) =>
+    logger.warn("[IPC] Listener failed", { channel, error: error?.name ?? typeof error, code: error?.code ?? null });
+
   return {
     handle(channel, scope, fn) {
-      ipcMain.handle(channel, (event, ...args) => {
+      ipcMain.handle(channel, async (event, ...args) => {
         if (!accept(channel, event, scope)) throw new Error(`Rejected IPC channel ${channel}`);
-        return fn(event, ...args);
+        try {
+          return await fn(event, ...args);
+        } catch (error) {
+          failed(channel, error);
+          // Deliberately no `cause`: this error goes back to the page, which must not
+          // learn anything about the main-process failure.
+          // eslint-disable-next-line preserve-caught-error
+          throw new Error(`IPC channel ${channel} failed`);
+        }
       });
     },
     on(channel, scope, fn) {
       ipcMain.on(channel, (event, ...args) => {
-        if (accept(channel, event, scope)) fn(event, ...args);
+        if (!accept(channel, event, scope)) return;
+        try {
+          const result = fn(event, ...args);
+          if (result && typeof result.catch === "function") result.catch((error) => failed(channel, error));
+        } catch (error) {
+          failed(channel, error);
+        }
       });
     },
   };

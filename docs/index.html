@@ -147,13 +147,15 @@
       <table>
         <thead><tr><th>Distribution</th><th>Command</th></tr></thead>
         <tbody>
-          <tr><td>Fedora, RHEL, openSUSE</td><td><code>sudo dnf install ./outlook-for-linux-*.x86_64.rpm</code></td></tr>
+          <tr><td>Fedora, RHEL, openSUSE</td><td><code>sudo rpm --import https://bhavesh-panchal.github.io/outlook-for-linux/rpm-signing-key.asc</code> (once), then <code>sudo dnf install ./outlook-for-linux-*.x86_64.rpm</code></td></tr>
           <tr><td>Ubuntu, Debian, Linux Mint</td><td><code>sudo apt install ./outlook-for-linux_*_amd64.deb</code></td></tr>
           <tr><td>Any distribution (AppImage)</td><td><code>chmod +x outlook-for-linux-*.AppImage &amp;&amp; ./outlook-for-linux-*.AppImage</code></td></tr>
           <tr><td>Any distribution (tar.gz)</td><td>extract, then run <code>./outlook-for-linux</code></td></tr>
         </tbody>
       </table>
-      <p>Every release lists SHA-256 checksums: <code>sha256sum -c SHA256SUMS --ignore-missing</code>.</p>
+      <p>RPMs are signed with the project key (<a href="rpm-signing-key.asc">rpm-signing-key.asc</a>, fingerprint <code>8D9E 6A03 9ACB 8D41 7204 B65F 4288 3F8E D626 13E2</code>).
+      Every release lists SHA-256 checksums (<code>sha256sum -c SHA256SUMS --ignore-missing</code>) and GitHub build provenance
+      (<code>gh attestation verify &lt;file&gt; --repo Bhavesh-Panchal/outlook-for-linux</code>).</p>
     </section>
 
     <section>

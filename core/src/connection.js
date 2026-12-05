@@ -35,7 +35,27 @@ function createConnectionMonitor(ctx, win) {
   }
 
   const contents = win.webContents;
+  // A broken service worker from an earlier session intercepts every navigation,
+  // so every load fails with the generic ERR_FAILED (-2) and retrying only asks the
+  // same worker again. Unregister the workers once per run and retry; cookies and
+  // storage stay, so the user stays signed in (teams-for-linux #3145).
+  let clearedServiceWorkers = false;
+  const clearServiceWorkersAndRetry = async (url) => {
+    clearedServiceWorkers = true;
+    ctx.logger.warn("[CONNECTION] Page failed to load (ERR_FAILED); clearing service workers and retrying once");
+    try {
+      await contents.session.clearStorageData({ storages: ["serviceworkers"] });
+    } catch (error) {
+      ctx.logger.warn("[CONNECTION] Could not clear service workers", { error: error?.name });
+      return;
+    }
+    if (!win.isDestroyed()) win.loadURL(url).catch(() => {});
+  };
   contents.on("did-fail-load", (_event, code, _description, url, isMainFrame) => {
+    if (isMainFrame && code === -2 && !clearedServiceWorkers && /^https?:/.test(url)) {
+      void clearServiceWorkersAndRetry(url);
+      return;
+    }
     if (!isMainFrame || !isNetworkErrorCode(code) || url.startsWith("file:")) return;
     if (!offline) ctx.logger.warn("[CONNECTION] Network error; showing offline page", { code });
     offline = true;

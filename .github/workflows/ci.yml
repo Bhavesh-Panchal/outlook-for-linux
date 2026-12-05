@@ -13,20 +13,25 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Every action is pinned by commit SHA.
 jobs:
   test:
     name: Lint, unit tests, smoke test
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run check
-      - name: Known vulnerabilities in shipped dependencies
-        run: npm audit --omit=dev --audit-level=low
+      - name: Known vulnerabilities (shipped dependencies: any; build tools: high or critical)
+        run: |
+          npm audit --omit=dev --audit-level=low
+          npm audit --audit-level=high
       - name: Allow Chromium's sandbox (Ubuntu 24.04 restricts user namespaces)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Smoke test (Xvfb)
@@ -40,8 +45,10 @@ jobs:
     runs-on: ubuntu-24.04
     needs: test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -51,7 +58,7 @@ jobs:
       - run: npm run package:rpm
       - name: Hardening (fuses, no Node/debugger entry points)
         run: xvfb-run --auto-servernum node scripts/check-fuses.js dist/outlook-for-linux/linux-unpacked/outlook-for-linux
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: outlook-for-linux-rpm
           path: dist/outlook-for-linux/*.rpm

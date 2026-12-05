@@ -119,3 +119,10 @@ test("product: start URL must be an app host", () => {
     /urls\.work host must be listed in hosts\.app/,
   );
 });
+
+test("host matcher: government Defender for Cloud Apps suffixes", () => {
+  const m = createHostMatcher(["outlook.office365.us"]);
+  assert.equal(m("outlook.office365.us.mcas-gov.us"), true);
+  assert.equal(m("outlook.office365.us.mcas-gov.ms"), true);
+  assert.equal(m("evil.example.mcas-gov.us"), false);
+});

@@ -47,8 +47,39 @@ function isLocalAppFile(url, appRoot) {
  * @param {{ permission: string, requestingUrl?: string, topLevelUrl?: string, isMainFrame?: boolean, externalURL?: string }} request
  * @param {{ classify: (url: string) => string, allowed: Set<string> }} policy
  */
-function isPermissionAllowed(request, { classify, allowed }) {
+// Chromium asks before a public page may call localhost (Local Network Access).
+// Okta FastPass needs it to reach Okta Verify; only origins listed in
+// auth.allowLoopbackFor get it, and nothing else (teams-for-linux #3295).
+const LOOPBACK_PERMISSIONS = new Set(["loopback-network", "local-network-access", "local-network"]);
+
+/** Exact https origins from auth.allowLoopbackFor; returns { origins, rejected }. Pure. */
+function loopbackOrigins(entries) {
+  const origins = new Set();
+  let rejected = 0;
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    try {
+      const url = new URL(String(entry).trim());
+      if (url.protocol === "https:" && (url.pathname === "/" || url.pathname === "") && !url.search && !url.hash) origins.add(url.origin);
+      else rejected += 1;
+    } catch {
+      rejected += 1;
+    }
+  }
+  return { origins, rejected };
+}
+
+function originOf(value) {
+  try {
+    const { origin } = new URL(value);
+    return origin === "null" ? null : origin;
+  } catch {
+    return null;
+  }
+}
+
+function isPermissionAllowed(request, { classify, allowed, loopback = new Set() }) {
   const { permission, requestingUrl, topLevelUrl, isMainFrame, externalURL } = request;
+  if (LOOPBACK_PERMISSIONS.has(permission)) return loopback.has(originOf(requestingUrl));
   const trusted = (url) => typeof url === "string" && classify(url) === LINK.APP;
   if (!allowed.has(permission)) {
     return BENIGN_FOR_APP.has(permission) && trusted(requestingUrl);
@@ -72,4 +103,4 @@ function isTrustedSender(frameUrl, scope, { classify, appRoot }) {
   return false;
 }
 
-module.exports = { isPermissionAllowed, isTrustedSender, isLocalAppFile, FRAME_POLICY_GATED, BENIGN_FOR_APP };
+module.exports = { isPermissionAllowed, isTrustedSender, isLocalAppFile, loopbackOrigins, LOOPBACK_PERMISSIONS, FRAME_POLICY_GATED, BENIGN_FOR_APP };

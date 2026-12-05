@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { BrowserWindow, Menu, clipboard, nativeTheme, screen, shell } = require("electron");
 const { LINK, decideWindowOpen, decideNavigation } = require("./links");
-const { restorableBounds, redactUrl } = require("./util");
+const { restorableBounds, schemeLabel } = require("./util");
 
 const MIN_SIZE = Object.freeze({ width: 640, height: 480 });
 const DEFAULT_SIZE = Object.freeze({ width: 1280, height: 860 });
@@ -27,7 +27,7 @@ function webPreferences() {
 function openExternal(url, ctx) {
   if (ctx.classify(url) === LINK.BLOCKED) return;
   shell.openExternal(url).catch((error) => {
-    ctx.logger.warn("[LINKS] Could not open link externally", { url: redactUrl(url), message: error.message });
+    ctx.logger.warn("[LINKS] Could not open link externally", { scheme: schemeLabel(url), error: error?.name });
   });
 }
 
@@ -107,7 +107,7 @@ function attachContentsPolicy(contents, ctx) {
     event.preventDefault();
     if (decision === "external") openExternal(url, ctx);
     if (decision === "protocol") ctx.openProtocolUrl(url);
-    if (decision === "deny") ctx.logger.warn("[LINKS] Blocked navigation", { url: redactUrl(url) });
+    if (decision === "deny") ctx.logger.warn("[LINKS] Blocked navigation", { scheme: schemeLabel(url) });
   });
 
   contents.on("will-attach-webview", (event) => event.preventDefault());

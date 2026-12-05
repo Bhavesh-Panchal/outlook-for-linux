@@ -29,6 +29,10 @@ Microsoft at <https://msrc.microsoft.com/report>.
   (`ELECTRON_RUN_AS_NODE`), does not accept `NODE_OPTIONS` code injection or `--inspect`, loads code only
   from its own `app.asar`, and encrypts cookies (your Microsoft session) with a key from the desktop keyring.
 - Packaged builds refuse `--remote-debugging-port`.
+- Release RPMs are signed with the project OpenPGP key `8D9E 6A03 9ACB 8D41 7204 B65F 4288 3F8E D626 13E2` (https://bhavesh-panchal.github.io/outlook-for-linux/rpm-signing-key.asc).
+  Every release file has GitHub build provenance: `gh attestation verify <file> --repo Bhavesh-Panchal/outlook-for-linux`.
+  The signing key is only available to the release workflow's signing job, which runs no project code.
+- GitHub Actions are pinned by commit SHA.
 - CI fails on any known vulnerability in shipped dependencies (`npm audit`) and on any change to the
   hardening (`scripts/check-fuses.js`, which also tries each blocked attack).
 

@@ -35,7 +35,7 @@
         "name": "Bhavesh Panchal",
         "url": "https://github.com/Bhavesh-Panchal"
       },
-      "dateModified": "2026-11-17",
+      "dateModified": "2026-12-05",
       "image": "https://bhavesh-panchal.github.io/outlook-for-linux/social.png",
       "mainEntityOfPage": "https://bhavesh-panchal.github.io/outlook-for-linux/install-fedora.html",
       "step": [
@@ -47,17 +47,17 @@
         {
           "@type": "HowToStep",
           "position": 2,
-          "text": "Install it: sudo dnf install ./outlook-for-linux-*.x86_64.rpm"
+          "text": "Import the signing key once (RPM 6 on Fedora 45 and later refuses unsigned packages): sudo rpm --import https://bhavesh-panchal.github.io/outlook-for-linux/rpm-signing-key.asc"
         },
         {
           "@type": "HowToStep",
           "position": 3,
-          "text": "Start Outlook for Linux from your application menu, or run outlook-for-linux."
+          "text": "Install it: sudo dnf install ./outlook-for-linux-*.x86_64.rpm"
         },
         {
           "@type": "HowToStep",
           "position": 4,
-          "text": "Sign in with your work or school account, or your personal Outlook.com account. For both at once, start a second profile: outlook-for-linux --profile=personal --account=personal."
+          "text": "Start Outlook for Linux from your application menu, or run outlook-for-linux."
         }
       ]
     },
@@ -97,6 +97,7 @@
       <h2>Install with dnf</h2>
       <ol class="features">
         <li>Download <code>outlook-for-linux-&lt;version&gt;.x86_64.rpm</code> (or <code>.aarch64.rpm</code> on ARM) from the <a href="https://github.com/Bhavesh-Panchal/outlook-for-linux/releases/latest">latest release</a>.</li>
+        <li>Import the signing key once (RPM 6 on Fedora 45 and later refuses unsigned packages): <code>sudo rpm --import https://bhavesh-panchal.github.io/outlook-for-linux/rpm-signing-key.asc</code></li>
         <li>Install it: <code>sudo dnf install ./outlook-for-linux-*.x86_64.rpm</code></li>
         <li>Start <em>Outlook for Linux</em> from your application menu, or run <code>outlook-for-linux</code>.</li>
         <li>Sign in with your work or school account, or your personal Outlook.com account. For both at once, start a second profile: <code>outlook-for-linux --profile=personal --account=personal</code>.</li>
@@ -112,7 +113,7 @@
     </section>
     <section>
       <h2>openSUSE</h2>
-      <p>Use <code>sudo zypper install ./outlook-for-linux-*.x86_64.rpm</code> instead of dnf.</p>
+      <p>Import the key the same way, then use <code>sudo zypper install ./outlook-for-linux-*.x86_64.rpm</code> instead of dnf.</p>
     </section>
     <section>
       <h2>More guides</h2>
@@ -125,7 +126,7 @@
     </section>
   </main>
   <footer>
-    <p>Made with ❤️ for the Linux community by <a href="https://github.com/Bhavesh-Panchal" rel="author">Bhavesh Panchal</a>. Updated 2026-11-17.</p>
+    <p>Made with ❤️ for the Linux community by <a href="https://github.com/Bhavesh-Panchal" rel="author">Bhavesh Panchal</a>. Updated 2026-12-05.</p>
     <p class="small">Outlook for Linux is an unofficial project, not affiliated with or endorsed by Microsoft. Microsoft, Outlook and OneDrive are trademarks of Microsoft Corporation.</p>
   </footer>
   <script src="download.js" defer></script>

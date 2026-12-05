@@ -152,3 +152,21 @@ test("launcher badge: restores the app's count when something else changed it", 
   assert.equal(native, 3);
   assert.equal(restored.length, 1, "no restore when nothing changed");
 });
+
+test("schemeLabel logs no host", () => {
+  assert.equal(util.schemeLabel("https://tenant.okta.example/login?x=1"), "https");
+  assert.equal(util.schemeLabel("mailto:a@b"), "mailto");
+  assert.equal(util.schemeLabel("junk"), "invalid");
+});
+
+test("permissions: loopback only for listed exact https origins (Okta FastPass)", () => {
+  const { loopbackOrigins } = require("../src/security");
+  const { origins, rejected } = loopbackOrigins(["https://acme.okta.com", "https://acme.okta.com/path", "http://x.example", "junk", 5]);
+  assert.deepEqual([...origins], ["https://acme.okta.com"]);
+  assert.equal(rejected, 4);
+  const policy = { classify, allowed: new Set(["notifications"]), loopback: origins };
+  assert.equal(isPermissionAllowed({ permission: "local-network-access", requestingUrl: "https://acme.okta.com/signin" }, policy), true);
+  assert.equal(isPermissionAllowed({ permission: "loopback-network", requestingUrl: "https://evil.example/" }, policy), false);
+  assert.equal(isPermissionAllowed({ permission: "local-network-access", requestingUrl: "https://app.example.com/" }, { classify, allowed: new Set() }), false, "even app pages need the list");
+  assert.equal(isPermissionAllowed({ permission: "notifications", requestingUrl: "https://acme.okta.com/" }, policy), false, "listed origin gets nothing else");
+});

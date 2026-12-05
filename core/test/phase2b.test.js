@@ -75,3 +75,18 @@ test("config: new option groups load from nested JSON and hide secrets", () => {
   assert.equal(r.flat["updates.check"], true);
   assert.deepEqual(r.warnings, []);
 });
+
+test("auth: only proxies and https servers get the sign-in (teams-for-linux #3242)", () => {
+  const { isExpectedChallenge, normalizeHosts } = require("../src/enterprise");
+  const server = (host) => ({ isProxy: false, host });
+  assert.equal(isExpectedChallenge("http://evil.example/x", { isProxy: true, host: "proxy" }, []), true, "proxy always");
+  assert.equal(isExpectedChallenge("http://evil.example/x", server("evil.example"), []), false, "plain http refused");
+  assert.equal(isExpectedChallenge("https://adfs.corp.example/x", server("adfs.corp.example"), []), true, "https allowed when no list");
+  const hosts = normalizeHosts([" Corp.Example ", "*.intra.example", 5, ""]);
+  assert.deepEqual(hosts, ["corp.example", "intra.example"]);
+  assert.equal(isExpectedChallenge("https://adfs.corp.example/", server("adfs.corp.example"), hosts), true, "subdomain of listed");
+  assert.equal(isExpectedChallenge("https://corp.example.evil/", server("corp.example.evil"), hosts), false, "lookalike refused");
+  assert.equal(isExpectedChallenge("https://other.example/", server("other.example"), hosts), false, "unlisted refused");
+  assert.equal(isExpectedChallenge("not a url", server("x"), []), false);
+  assert.deepEqual(normalizeHosts("one.example"), ["one.example"], "single string accepted");
+});

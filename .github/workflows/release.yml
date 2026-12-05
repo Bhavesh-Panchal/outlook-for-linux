@@ -1,8 +1,17 @@
 name: Release
 
-# Push a tag like v0.2.5 (matching "version" in package.json) to build every Linux
+# Push a tag like v0.3.5 (matching "version" in package.json) to build every Linux
 # package for x86_64 and arm64 and publish them on the GitHub release for that tag.
 # Release notes come from the matching "## <version>" section of CHANGELOG.md.
+#
+# Jobs, in order:
+#   build    tests and packages (runs dependency install scripts; holds no secrets)
+#   sign     signs the RPMs with the project's OpenPGP key (RPM 6 refuses unsigned
+#            packages). It checks out nothing and runs no project code, so the key is
+#            never exposed to dependency install scripts. Fails closed without the key.
+#   attest   records build provenance for every file (verify: gh attestation verify)
+#   publish  creates the GitHub release
+# Every action is pinned by commit SHA.
 
 on:
   push:
@@ -10,44 +19,156 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to (re)build, e.g. v0.2.4
+        description: Existing tag to (re)build, e.g. v0.3.5
         required: true
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-24.04
-    env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - name: Tag must match package.json version
+        id: version
         run: |
           version="$(node -p 'require("./package.json").version')"
           test "v${version}" = "${TAG}" || { echo "Tag ${TAG} does not match version ${version}"; exit 1; }
-          echo "VERSION=${version}" >> "$GITHUB_ENV"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
       - name: Build tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm libarchive-tools xvfb libgtk-3-0t64 libnss3 libasound2t64 libgbm1 > /dev/null
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm ci
       - run: npm run check
-      - run: npm audit --omit=dev --audit-level=low
+      - name: Known vulnerabilities (shipped dependencies: any; build tools: high or critical)
+        run: |
+          npm audit --omit=dev --audit-level=low
+          npm audit --audit-level=high
       - name: Build RPM, DEB, AppImage and tar.gz for x86_64 and arm64
         run: node scripts/package.js outlook-for-linux all --arch=x64,arm64
       - name: Hardening check of the x86_64 build
         run: xvfb-run --auto-servernum node scripts/check-fuses.js dist/outlook-for-linux/linux-unpacked/outlook-for-linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: |
+            dist/outlook-for-linux/*.rpm
+            dist/outlook-for-linux/*.deb
+            dist/outlook-for-linux/*.AppImage
+            dist/outlook-for-linux/*.tar.gz
+            dist/outlook-for-linux/latest-linux*.yml
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: rpm-signing
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: files
+      - name: Sign and verify the RPMs
+        env:
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "${RPM_GPG_PRIVATE_KEY}" || { echo "::error::RPM_GPG_PRIVATE_KEY is not set in the rpm-signing environment"; exit 1; }
+          sudo apt-get update -qq && sudo apt-get install -y -qq rpm > /dev/null
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s\n' "$RPM_GPG_PRIVATE_KEY" | gpg --batch --import
+          fpr=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+          passfile="$RUNNER_TEMP/gpg-passphrase"
+          ( umask 077; printf '%s' "${RPM_GPG_PASSPHRASE:-}" > "$passfile" )
+          {
+            echo "%__gpg /usr/bin/gpg"
+            echo "%_gpg_name $fpr"
+            echo "%_gpg_sign_cmd_extra_args --pinentry-mode loopback --passphrase-file $passfile"
+          } > "$HOME/.rpmmacros"
+          gpg --batch --armor --export "$fpr" > "$RUNNER_TEMP/key.asc"
+          rpmdb="$RUNNER_TEMP/rpmdb"; mkdir -p "$rpmdb"
+          rpmkeys --dbpath "$rpmdb" --import "$RUNNER_TEMP/key.asc"
+          for f in files/*.rpm; do
+            rpmsign --addsign "$f"
+            out=$(rpmkeys --dbpath "$rpmdb" -K "$f"); echo "$out"
+            grep -q "digests signatures OK" <<< "$out"
+          done
+          rm -f "$passfile"
+      - name: Point latest-linux*.yml and SHA256SUMS at the signed RPMs
+        run: |
+          set -euo pipefail
+          cd files
+          for f in *.rpm; do
+            sha=$(openssl dgst -sha512 -binary "$f" | base64 | tr -d '\n'); size=$(wc -c < "$f" | tr -d ' ')
+            for y in latest-linux*.yml; do
+              awk -v n="$f" -v s="$sha" -v z="$size" '
+                /^[^ ]/ { inrpm = 0 }
+                /^  - url: / { inrpm = ($3 == n) }
+                inrpm && /^    sha512: / { $0 = "    sha512: " s }
+                inrpm && /^    size: / { $0 = "    size: " z }
+                { print }' "$y" > "$y.new" && mv "$y.new" "$y"
+            done
+          done
+          sha256sum -- *.rpm *.deb *.AppImage *.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: files/*
+          if-no-files-found: error
+
+  attest:
+    needs: sign
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            files/*.rpm
+            files/*.deb
+            files/*.AppImage
+            files/*.tar.gz
+
+  publish:
+    needs: [build, attest]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
       - name: Release notes (CHANGELOG.md + merged pull requests)
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           git fetch --tags --force --quiet
           node scripts/release-notes.js "${VERSION}" --repo "${GITHUB_REPOSITORY}" > notes.md
@@ -55,12 +176,13 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          cd dist/outlook-for-linux
+          cd files
           files=$(ls *.rpm *.deb *.AppImage *.tar.gz latest-linux*.yml SHA256SUMS)
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" $files --clobber
-            gh release edit "$TAG" --notes-file ../../notes.md --title "v${VERSION}"
+            gh release edit "$TAG" --notes-file ../notes.md --title "v${VERSION}"
           else
-            gh release create "$TAG" $files --title "v${VERSION}" --notes-file ../../notes.md --verify-tag
+            gh release create "$TAG" $files --title "v${VERSION}" --notes-file ../notes.md --verify-tag
           fi

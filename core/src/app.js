@@ -6,7 +6,7 @@ const { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, sess
 const { validateProduct } = require("./product");
 const { loadConfig, profileDataDir } = require("./config");
 const { createLinkClassifier, LINK } = require("./links");
-const { isPermissionAllowed } = require("./security");
+const { isPermissionAllowed, loopbackOrigins, LOOPBACK_PERMISSIONS } = require("./security");
 const util = require("./util");
 const { createStateStore } = require("./state");
 const { createPrefs } = require("./prefs");
@@ -39,7 +39,13 @@ function installPermissions(ses, ctx) {
   const withNotifications = new Set(base);
   const withoutNotifications = new Set(base.filter((p) => p !== "notifications"));
   // Read per request so the "Disable All Notifications" menu item applies at once.
+  const loop = loopbackOrigins(ctx.flat["auth.allowLoopbackFor"]);
+  if (loop.rejected > 0) {
+    ctx.logger.warn("[PERMISSIONS] Ignored malformed auth.allowLoopbackFor entries", { rejected: loop.rejected, expected: "exact https origin, e.g. https://yourorg.okta.com" });
+  }
+  let loopbackHinted = false;
   const policy = {
+    loopback: loop.origins,
     classify: ctx.classify,
     get allowed() {
       return ctx.prefs?.get("notificationsDisabled") ? withoutNotifications : withNotifications;
@@ -58,10 +64,14 @@ function installPermissions(ses, ctx) {
       { permission, requestingUrl, topLevelUrl: topLevelUrl(contents), isMainFrame: details?.isMainFrame, externalURL: details?.externalURL },
       policy,
     );
-    const key = `${permission}|${util.redactUrl(requestingUrl)}`;
+    const key = `${permission}|${util.redactUrl(requestingUrl)}`; // origin used only for de-duplication
+    if (!ok && LOOPBACK_PERMISSIONS.has(permission) && !loopbackHinted) {
+      loopbackHinted = true;
+      ctx.logger.info("[PERMISSIONS] A page asked to reach an app on this computer. For Okta FastPass, add your Okta sign-in origin to auth.allowLoopbackFor");
+    }
     if (!ok && logged.size < MAX_LOGGED_DENIALS && !logged.has(key)) {
       logged.add(key);
-      ctx.logger.info("[PERMISSIONS] Denied", { permission, origin: util.redactUrl(requestingUrl) });
+      ctx.logger.info("[PERMISSIONS] Denied", { permission, scheme: util.schemeLabel(requestingUrl) });
     }
     return ok;
   };
@@ -251,7 +261,7 @@ function onReady(ctx, userArgs) {
       main.load(target);
       return true;
     }
-    logger.warn("[LAUNCH] Ignored a launch URL that is not an app page", { url: util.redactUrl(target) });
+    logger.warn("[LAUNCH] Ignored a launch URL that is not an app page", { scheme: util.schemeLabel(target) });
     return false;
   };
 

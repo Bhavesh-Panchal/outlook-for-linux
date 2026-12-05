@@ -9,16 +9,18 @@
 //                          but not "a.b.sharepoint.com" or "sharepoint.com"
 //
 // Tenants behind Microsoft Defender for Cloud Apps load pages at
-// "<host>.mcas.ms"; that counts as the underlying host.
+// "<host>.mcas.ms" (".mcas-gov.us" / ".mcas-gov.ms" in government clouds);
+// that counts as the underlying host.
 
-const MCAS_SUFFIX = ".mcas.ms";
+const MCAS_SUFFIXES = Object.freeze([".mcas.ms", ".mcas-gov.us", ".mcas-gov.ms"]);
 const PATTERN_RE = /^(\*\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
 function normalizeHostname(hostname) {
   if (typeof hostname !== "string" || hostname.length === 0) return null;
   let host = hostname.toLowerCase();
   if (host.endsWith(".")) host = host.slice(0, -1);
-  if (host.endsWith(MCAS_SUFFIX)) host = host.slice(0, -MCAS_SUFFIX.length);
+  const suffix = MCAS_SUFFIXES.find((sfx) => host.endsWith(sfx));
+  if (suffix) host = host.slice(0, -suffix.length);
   return host.length > 0 ? host : null;
 }
 
@@ -50,4 +52,4 @@ function createHostMatcher(patterns) {
   };
 }
 
-module.exports = { createHostMatcher, assertHostPattern, normalizeHostname };
+module.exports = { createHostMatcher, assertHostPattern, normalizeHostname, MCAS_SUFFIXES };

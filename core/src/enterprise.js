@@ -13,11 +13,21 @@ const { execFile } = require("node:child_process");
 
 const AUTH_OPTIONS = Object.freeze({
   "auth.basic.user": { type: "string", default: null, describe: "User name for HTTP/proxy sign-in (used with auth.basic.passwordCommand)" },
+  "auth.basic.hosts": {
+    type: "array",
+    default: [],
+    describe: "Servers that may receive the HTTP sign-in, e.g. [\"adfs.corp.example\"] (subdomains included). Empty: any https server. Proxies are always answered",
+  },
   "auth.basic.passwordCommand": {
     type: "string",
     default: null,
     sensitive: true,
     describe: "Shell command whose first output line is the HTTP/proxy password, e.g. \"pass show work/proxy\". Tried once per host",
+  },
+  "auth.allowLoopbackFor": {
+    type: "array",
+    default: [],
+    describe: "Sign-in origins allowed to reach apps on this computer, e.g. [\"https://yourorg.okta.com\"] for Okta FastPass / Okta Verify. Exact https origins only",
   },
   "auth.clientCertificate.issuer": { type: "string", default: null, describe: "Pick the client certificate whose issuer name contains this text" },
   "auth.clientCertificate.subject": { type: "string", default: null, describe: "Pick the client certificate whose subject name contains this text" },
@@ -37,6 +47,35 @@ const VERIFY_CHROMIUM = -3;
 /** Key for counting sign-in attempts. Pure. */
 function loginKey(authInfo) {
   return `${authInfo.isProxy ? "proxy" : "server"}|${authInfo.host}:${authInfo.port}|${authInfo.scheme}`;
+}
+
+/** auth.basic.hosts entries, lower-cased, without empties and leading dots. Pure. */
+function normalizeHosts(list) {
+  return (Array.isArray(list) ? list : [list])
+    .filter((h) => typeof h === "string")
+    .map((h) => h.trim().toLowerCase().replace(/^\*?\./, ""))
+    .filter(Boolean);
+}
+
+/**
+ * Whether an HTTP sign-in challenge may be answered at all (dialog or password
+ * command). A proxy always may. A server only over https, and only a listed host
+ * when auth.basic.hosts is set. Without this, any page could embed a frame from
+ * its own http server and receive the configured password (teams-for-linux #3242).
+ * Pure.
+ */
+function isExpectedChallenge(requestUrl, authInfo, hosts) {
+  if (authInfo?.isProxy) return true;
+  let url;
+  try {
+    url = new URL(requestUrl);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:") return false;
+  if (hosts.length === 0) return true;
+  const host = String(authInfo?.host ?? url.hostname).toLowerCase();
+  return hosts.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
 /** Pick a client certificate by configured issuer/subject text; null means "let Chromium choose". Pure. */
@@ -88,8 +127,19 @@ function installEnterpriseAuth(ctx, { app, session, prompt, getWindow }) {
   // --- HTTP and proxy sign-in -------------------------------------------------
   const attempts = new Map();
   const commandTried = new Set();
-  app.on("login", (event, _contents, _details, authInfo, callback) => {
+  const allowedHosts = normalizeHosts(flat["auth.basic.hosts"]);
+  let warnedRefused = false;
+  app.on("login", (event, _contents, details, authInfo, callback) => {
     event.preventDefault();
+    if (!isExpectedChallenge(details?.url, authInfo, allowedHosts)) {
+      // Cancelled without asking and without counting as a try.
+      if (!warnedRefused) {
+        warnedRefused = true;
+        logger.warn("[AUTH] Ignored a sign-in request from a server that is not https or not in auth.basic.hosts", { scheme: authInfo.scheme });
+      }
+      callback();
+      return;
+    }
     const key = loginKey(authInfo);
     const count = (attempts.get(key) ?? 0) + 1;
     attempts.set(key, count);
@@ -193,4 +243,4 @@ function installEnterpriseAuth(ctx, { app, session, prompt, getWindow }) {
   }
 }
 
-module.exports = { AUTH_OPTIONS, installEnterpriseAuth, loginKey, chooseCertificate, chainOf, verifyDecision };
+module.exports = { AUTH_OPTIONS, installEnterpriseAuth, loginKey, normalizeHosts, isExpectedChallenge, chooseCertificate, chainOf, verifyDecision };

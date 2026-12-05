@@ -40,7 +40,7 @@ function prSections(prs, owner, body) {
   return { maintenance, other, thanks };
 }
 
-function installTable(app, version) {
+function installTable(app, version, repo) {
   return `<details>
 <summary><b>Install</b>: RPM, DEB, AppImage and tar.gz for x86_64 and arm64</summary>
 
@@ -52,9 +52,11 @@ function installTable(app, version) {
 | tar.gz | \`${app}-${version}.tar.gz\` | \`${app}-${version}-arm64.tar.gz\` |
 
 \`\`\`bash
+sudo rpm --import https://${repo.split("/")[0].toLowerCase()}.github.io/${app}/rpm-signing-key.asc   # once
 sudo dnf install ./${app}-${version}.x86_64.rpm     # Fedora / RHEL
 sudo apt install ./${app}_${version}_amd64.deb      # Debian / Ubuntu
 sha256sum -c SHA256SUMS --ignore-missing            # verify downloads
+gh attestation verify <file> --repo ${repo}          # verify it was built by the release workflow
 \`\`\`
 
 </details>`;
@@ -71,7 +73,7 @@ function render({ app, repo, version, previous, date, body, maintenance, other, 
     const names = thanks.length === 1 ? thanks[0] : `${thanks.slice(0, -1).join(", ")} and ${thanks.at(-1)}`;
     parts.push("", "### Thanks", "", `Big thanks to ${names} for contributing to this release.`);
   }
-  parts.push("", installTable(app, version), "", "<sub>Unofficial; not affiliated with or endorsed by Microsoft.</sub>", "");
+  parts.push("", installTable(app, version, repo), "", "<sub>Unofficial; not affiliated with or endorsed by Microsoft.</sub>", "");
   return parts.join("\n");
 }
 

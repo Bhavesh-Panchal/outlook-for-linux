@@ -26,12 +26,21 @@ Download from [Releases](https://github.com/Bhavesh-Panchal/outlook-for-linux/re
 
 | Distribution | Package | Install |
 |---|---|---|
-| Fedora, RHEL, openSUSE | `.rpm` (`x86_64`, `aarch64`) | `sudo dnf install ./outlook-for-linux-*.x86_64.rpm` |
+| Fedora, RHEL, openSUSE | `.rpm` (`x86_64`, `aarch64`) | `sudo rpm --import https://bhavesh-panchal.github.io/outlook-for-linux/rpm-signing-key.asc` once, then `sudo dnf install ./outlook-for-linux-*.x86_64.rpm` |
 | Debian, Ubuntu, Mint | `.deb` (`amd64`, `arm64`) | `sudo apt install ./outlook-for-linux_*_amd64.deb` |
 | Any distribution | `.AppImage` | `chmod +x outlook-for-linux-*.AppImage && ./outlook-for-linux-*.AppImage` |
 | Any distribution | `.tar.gz` | extract, then run `./outlook-for-linux` |
 
-Verify a download with `sha256sum -c SHA256SUMS --ignore-missing`. Flatpak and Snap are planned.
+RPMs are signed (RPM 6, the default from Fedora 45, refuses unsigned packages). Import the signing key once:
+
+```bash
+sudo rpm --import https://bhavesh-panchal.github.io/outlook-for-linux/rpm-signing-key.asc
+```
+
+Key fingerprint: `8D9E 6A03 9ACB 8D41 7204 B65F 4288 3F8E D626 13E2`. The same key signs Outlook for Linux and OneDrive for Linux.
+
+Verify a download with `sha256sum -c SHA256SUMS --ignore-missing`, and check that it was built by this
+repository's release workflow with `gh attestation verify <file> --repo Bhavesh-Panchal/outlook-for-linux`. Flatpak and Snap are planned.
 
 > [!TIP]
 > For AppImages, [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher) adds menu entries and handles updates.
@@ -115,7 +124,9 @@ Example `~/.config/outlook-for-linux/config.json`:
 | `performance.disableGpu` | `false` | Disable hardware acceleration |
 | `logging.level` | `"info"` | Console log level (`error`, `warn`, `info`, `debug`) |
 | `auth.basic.user` | – | User name for HTTP/proxy sign-in (used with auth.basic.passwordCommand) |
+| `auth.basic.hosts` | `[]` | Servers that may receive the HTTP sign-in, e.g. ["adfs.corp.example"] (subdomains included). Empty: any https server. Proxies are always answered |
 | `auth.basic.passwordCommand` | – | Shell command whose first output line is the HTTP/proxy password, e.g. "pass show work/proxy". Tried once per host |
+| `auth.allowLoopbackFor` | `[]` | Sign-in origins allowed to reach apps on this computer, e.g. ["https://yourorg.okta.com"] for Okta FastPass / Okta Verify. Exact https origins only |
 | `auth.clientCertificate.issuer` | – | Pick the client certificate whose issuer name contains this text |
 | `auth.clientCertificate.subject` | – | Pick the client certificate whose subject name contains this text |
 | `auth.clientCertificate.pinDialog` | `true` | Ask for the PIN when a smartcard or security token holds the client certificate |

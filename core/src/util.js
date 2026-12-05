@@ -183,6 +183,15 @@ function createLogger(level = "info", sink = console) {
   return { error: make("error"), warn: make("warn"), info: make("info"), debug: make("debug") };
 }
 
+/** Scheme of a URL for logs, e.g. "https"; never the host (teams-for-linux #3249). */
+function schemeLabel(value) {
+  try {
+    return new URL(value).protocol.slice(0, -1) || "unknown";
+  } catch {
+    return "invalid";
+  }
+}
+
 /** Origin of a URL for logs: no path, query or fragment. */
 function redactUrl(value) {
   try {
@@ -207,4 +216,5 @@ module.exports = {
   retryDelay,
   createLogger,
   redactUrl,
+  schemeLabel,
 };
